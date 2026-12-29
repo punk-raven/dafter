@@ -66,7 +66,10 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /admin/v1/{kind}/{name}", a.readDocument)
 	mux.HandleFunc("PUT /admin/v1/{kind}/{name}", a.putDocument)
 	mux.HandleFunc("DELETE /admin/v1/{kind}/{name}", a.deleteDocument)
-	return a.authenticated(mux)
+	root := http.NewServeMux()
+	root.HandleFunc("GET /admin/v1/history.csv", a.exportHistory)
+	root.Handle("/", a.authenticated(mux))
+	return root
 }
 
 func (a *API) authenticated(next http.Handler) http.Handler {

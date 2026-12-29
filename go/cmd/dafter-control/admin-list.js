@@ -126,6 +126,27 @@ function removedRow(kind, entry, problems) {
     el('div', { class: 'row-actions' }, restore));
 }
 
+function matchesSearch(kind, view, query) {
+  const wanted = query.trim().toLowerCase();
+  return docTitle(kind, view).includes(wanted) || view.name.includes(wanted);
+}
+
+function searchField(kind, views, list, problems) {
+  const info = kindInfo(kind);
+  const input = el('input', { type: 'search', id: 'list-search', autocomplete: 'off' });
+  const result = el('p', { class: 'hint', role: 'status' }, `${views.length} shown`);
+  input.addEventListener('input', () => {
+    const found = views.filter((view) => matchesSearch(kind, view, input.value));
+    list.replaceChildren(...found.map((view) => documentRow(kind, view, problems)));
+    if (found.length === 0) {
+      result.innerHTML = `No ${info.label.toLowerCase()} match <b>${input.value}</b>`;
+    } else {
+      result.textContent = `${found.length} shown`;
+    }
+  });
+  return el('div', { class: 'field' }, el('label', { for: 'list-search' }, `Search ${info.label.toLowerCase()}`), input, result);
+}
+
 async function showKind(kind) {
   const info = kindInfo(kind);
   const [views, removed] = await Promise.all([
@@ -139,7 +160,8 @@ async function showKind(kind) {
   if (views.length === 0) {
     card.append(el('p', { class: 'empty' }, `No ${info.label.toLowerCase()} yet.`, info.editable ? ` Use New ${info.single} to add one.` : ''));
   } else {
-    card.append(el('ul', { class: 'doc-list' }, views.map((v) => documentRow(kind, v, problems))));
+    const list = el('ul', { class: 'doc-list' }, views.map((v) => documentRow(kind, v, problems)));
+    card.append(searchField(kind, views, list, problems), list);
   }
   const gone = removed.length === 0 ? null : el('section', { class: 'card', 'aria-labelledby': 'removed-title' },
     el('h2', { id: 'removed-title' }, 'Removed'),

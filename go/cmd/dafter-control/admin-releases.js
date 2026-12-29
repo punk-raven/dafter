@@ -116,7 +116,8 @@ async function showHistory() {
   filter.addEventListener('input', render);
   render();
   showMain(
-    pageHead('History', 'Who changed what, newest first.'),
+    pageHead('History', 'Who changed what, newest first.',
+      el('a', { class: 'btn', href: `/admin/v1/history.csv?limit=${HISTORY_LIMIT}`, download: 'history.csv' }, 'Export as CSV')),
     el('section', { class: 'card' },
       el('div', { class: 'field' }, el('label', { for: 'history-filter' }, 'Filter'), filter, shown),
       entries.length ? list : el('p', { class: 'empty' }, 'No changes recorded yet.')));
