@@ -294,9 +294,10 @@ async function attempt(browser, session, item, side) {
     page_errors: [], server_errors: [], target: null,
   };
   const context = await browser.newContext({
-    ...session, recordVideo: { dir: videos, size: SIZE },
+    ...session.context, recordVideo: { dir: videos, size: SIZE },
   });
   const page = await context.newPage();
+  await fillTab(page, session.tab);
   const start = Date.now();
   const note = (list, text) => { if (list.length < 5) list.push(String(text).slice(0, 300)); };
   page.on('pageerror', (error) => note(seen.page_errors, error.message));
@@ -397,10 +398,25 @@ async function signIn(browser, settings) {
     for (const step of app.sign_in) await doStep(page, step);
     await page.waitForLoadState('load');
     await sleep(500);
-    return await answered(context.storageState());
+    // What an app keeps in the tab only is not part of the storage state.
+    const tab = new URL(page.url()).origin === origin
+      ? await answered(page.evaluate(() => Object.entries(sessionStorage)))
+      : [];
+    return { context: { ...settings, storageState: await answered(context.storageState()) }, tab };
   } finally {
     await context.close();
   }
+}
+
+/// Puts back what the app kept in the tab, on an empty page, so that none of its code runs yet.
+async function fillTab(page, tab) {
+  if (tab.length === 0) return;
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await page.goto(origin, { timeout: 30_000 });
+  await answered(page.evaluate((entries) => {
+    for (const [key, value] of entries) sessionStorage.setItem(key, value);
+  }, tab));
+  await page.unroute('**/*');
 }
 
 async function trySide(browser, side, source) {
@@ -416,10 +432,10 @@ async function trySide(browser, side, source) {
     const running = new App(source);
     try {
       result.problem = await running.start();
-      let session = settings;
+      let session = { context: settings, tab: [] };
       if (!result.problem && app.sign_in.length > 0) {
         try {
-          session = { ...settings, storageState: await signIn(browser, settings) };
+          session = await signIn(browser, settings);
         } catch {
           result.problem = 'sign_in';
         }
