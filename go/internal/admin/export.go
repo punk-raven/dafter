@@ -23,6 +23,7 @@ func (a *API) exportHistory(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv")
 	w.Header().Set("Content-Disposition", `attachment; filename="history.csv"`)
 	rows := csv.NewWriter(w)
+	_ = rows.Write([]string{"time", "person", "action", "kind", "name", "note"})
 	for _, change := range changes {
 		row := []string{change.At.Format(time.RFC3339), change.Actor, string(change.Action), string(change.Kind), change.Name, change.Note}
 		mac.Write([]byte(row[0] + row[4]))
