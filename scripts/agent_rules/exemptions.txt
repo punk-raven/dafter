@@ -6,3 +6,4 @@ line-cap skills-lock.json
 line-cap testdata/**
 em-dash testdata/rfc8785/**
 comments testdata/rfc8785/**
+comment .knightsaber/runner/**
