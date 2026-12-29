@@ -128,7 +128,7 @@ function removedRow(kind, entry, problems) {
 
 function matchesSearch(kind, view, query) {
   const wanted = query.trim().toLowerCase();
-  return docTitle(kind, view).includes(wanted) || view.name.includes(wanted);
+  return docTitle(kind, view).toLowerCase().includes(wanted) || view.name.toLowerCase().includes(wanted);
 }
 
 function searchField(kind, views, list, problems) {
