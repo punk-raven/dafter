@@ -1,21 +1,28 @@
 # How to try this app
 
-knightsaber reads this file from the default branch when someone comments `/prove` on a pull request.
+Dafter runs voice agents. What can be tried here is its admin page, the config store: sign in, look at agents, profiles, tenants, languages, channels, defaults and LLMs, change one, and publish or roll back a release under Ship.
 
-Write here what a new colleague would need to try the app by hand: what it is for, which pages matter most, what the test data contains, and what cannot be tried here, such as sending email.
+The server starts with the catalog of the repository as test data, in a new and empty database. Calls, speech, recording and phone numbers cannot be tried, because they need LiveKit, workers and paid providers.
 
-The block below is for the program. Use test data only. Everyone who can read this repository can read it.
+The values below are only for this test and open nothing else.
 
 ```json
 {
-  "install": "",
-  "start": "",
-  "stop": "",
-  "address": "http://localhost:3000",
+  "install": "make generate && cd go && go build -o ../dafter-control-under-test ./cmd/dafter-control",
+  "start": "./dafter-control-under-test",
+  "address": "http://127.0.0.1:8081",
   "ready": "/",
-  "ready_seconds": 120,
-  "env": {},
-  "sign_in": [],
-  "needs_docker": false
+  "ready_seconds": 60,
+  "env": {
+    "DAFTER_ADMIN_TOKEN": "only-a-test-token-for-proofs-0001",
+    "DAFTER_LIVEKIT_API_KEY": "devkey",
+    "DAFTER_LIVEKIT_API_SECRET": "only-a-test-secret-for-proofs-0001"
+  },
+  "sign_in": [
+    {"do": "open", "path": "/"},
+    {"do": "fill", "label": "Your name", "text": "Proof"},
+    {"do": "fill", "label": "Admin token", "text": "only-a-test-token-for-proofs-0001"},
+    {"do": "click", "role": "button", "name": "Sign in"}
+  ]
 }
 ```
