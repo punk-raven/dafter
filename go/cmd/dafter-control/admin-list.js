@@ -139,7 +139,7 @@ function searchField(kind, views, list, problems) {
     const found = views.filter((view) => matchesSearch(kind, view, input.value));
     list.replaceChildren(...found.map((view) => documentRow(kind, view, problems)));
     if (found.length === 0) {
-      result.innerHTML = `No ${info.label.toLowerCase()} match <b>${input.value}</b>`;
+      result.textContent = `No ${info.label.toLowerCase()} match ${input.value}`;
     } else {
       result.textContent = `${found.length} shown`;
     }
