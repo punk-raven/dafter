@@ -1,0 +1,8 @@
+{
+  "name": "knightsaber-proof-runner",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "dependencies": { "playwright": "1.66.1" }
+}
