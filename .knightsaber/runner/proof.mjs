@@ -18,6 +18,9 @@ const ANSWER_MS = 15_000;
 const STEP_PAUSE_MS = 700;
 const MAX_TEXT = 20_000;
 const MAX_LOG = 4_000;
+const MAX_FILES = 3;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_TEXT = 8_000;
 /// The server leaves out a larger one.
 const MAX_VIDEO_BYTES = 16 * 1024 * 1024;
 const MAX_VIDEOS_BYTES = 36 * 1024 * 1024;
@@ -215,13 +218,19 @@ async function only(find) {
 const field = (page, label) => (exact) =>
   page.getByLabel(label, { exact }).or(page.getByPlaceholder(label, { exact }));
 
-async function doStep(page, step) {
+async function doStep(page, step, files) {
   const options = { timeout: PATIENCE_MS };
   switch (step.do) {
     case 'open': {
       const target = new URL(step.path, origin);
       if (target.origin !== origin) throw new Stopped('failed');
-      await page.goto(target.href, { timeout: 30_000, waitUntil: 'load' });
+      const before = files.length;
+      try {
+        await page.goto(target.href, { timeout: 30_000, waitUntil: 'load' });
+      } catch (error) {
+        // An address that only gives a file leaves the page as it is.
+        if (!(await waitFor(() => files.length > before, 1000))) throw error;
+      }
       return;
     }
     case 'click':
@@ -240,8 +249,8 @@ async function doStep(page, step) {
 }
 
 /// Asks until the answer is yes or the patience is over, and returns the last answer.
-async function waitFor(ask) {
-  const until = Date.now() + PATIENCE_MS;
+async function waitFor(ask, patience = PATIENCE_MS) {
+  const until = Date.now() + patience;
   for (;;) {
     const answer = await ask();
     if (answer || Date.now() > until) return answer;
@@ -252,7 +261,7 @@ async function waitFor(ask) {
 const firstShown = (find) => waitFor(async () => (await shown(find))[0] ?? null);
 
 /// Says whether a check holds, and which element shows it.
-async function doCheck(page, check) {
+async function doCheck(page, check, files) {
   switch (check.is) {
     case 'text': {
       const element = await firstShown(page.getByText(check.text));
@@ -273,9 +282,41 @@ async function doCheck(page, check) {
     }
     case 'address':
       return { held: await waitFor(() => address(page) === check.path) };
+    case 'file':
+      return { held: await waitFor(() => files.some((file) => fits(file, check))) };
     default:
       return { held: false };
   }
+}
+
+// Downloads -------------------------------------------------------------------------------------
+
+/// Without a difference in case or spaces, as the server compares.
+const folded = (text) => text.split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+
+const fits = (file, check) => file.text !== null
+  && folded(file.name).includes(folded(check.name)) && folded(file.text).includes(folded(check.text));
+
+/// Reads what the app gives to the browser. A file that is no text is only named.
+async function keepFile(download, files) {
+  if (files.length >= MAX_FILES) return;
+  const file = { name: download.suggestedFilename().slice(0, 200), text: null };
+  files.push(file);
+  try {
+    const path = await download.path();
+    if (statSync(path).size > MAX_FILE_BYTES) return;
+    file.text = new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path));
+    if (file.text.includes('\0')) file.text = null;
+  } catch { /* It did not arrive, or it is no text. */ }
+}
+
+/// The lines that a check is about, or the first ones. The whole file could be long.
+function excerpt(file, checks) {
+  if (file.text === null || file.text.length <= MAX_FILE_TEXT) return file;
+  const wanted = checks.filter((check) => check.is === 'file' && fits(file, check));
+  const lines = file.text.split('\n');
+  const held = lines.filter((line) => wanted.some((check) => folded(line).includes(folded(check.text))));
+  return { ...file, text: [...held.slice(0, 5), ...lines].join('\n').slice(0, MAX_FILE_TEXT) };
 }
 
 const isGone = (locator) => waitFor(async () => (await shown(locator)).length === 0);
@@ -291,11 +332,14 @@ function address(page) {
 async function attempt(browser, session, item, side) {
   const seen = {
     stopped: null, steps_ms: [], checks: [], checked_ms: null, address: '', text: '', outline: '',
-    page_errors: [], server_errors: [], target: null,
+    page_errors: [], server_errors: [], target: null, files: [],
   };
+  const files = [];
   const context = await browser.newContext({
     ...session.context, recordVideo: { dir: videos, size: SIZE },
   });
+  // Also for a file that opens in a tab of its own.
+  context.on('page', (opened) => opened.on('download', (download) => void keepFile(download, files)));
   const page = await context.newPage();
   await fillTab(page, session.tab);
   const start = Date.now();
@@ -313,7 +357,7 @@ async function attempt(browser, session, item, side) {
   try {
     for (const [index, step] of item.steps.entries()) {
       try {
-        await doStep(page, step);
+        await doStep(page, step, files);
       } catch (error) {
         const why = error instanceof Stopped ? error.message : 'failed';
         seen.stopped = { step: index, why };
@@ -327,7 +371,7 @@ async function attempt(browser, session, item, side) {
     if (!seen.stopped) {
       let target = null;
       for (const check of item.checks) {
-        const { held, element } = await doCheck(page, check);
+        const { held, element } = await doCheck(page, check, files);
         seen.checks.push(held);
         if (held) target ??= element;
       }
@@ -337,6 +381,7 @@ async function attempt(browser, session, item, side) {
       }
     }
     seen.checked_ms = Date.now() - start;
+    seen.files = files.map((file) => excerpt(file, item.checks));
     seen.address = address(page);
     seen.text = (await answered(page.evaluate(() => document.body?.innerText ?? ''))).slice(0, MAX_TEXT);
     seen.outline = (await page.locator('body').ariaSnapshot({ timeout: 5000 })).slice(0, MAX_TEXT);
@@ -395,7 +440,7 @@ async function signIn(browser, settings) {
   const context = await browser.newContext(settings);
   try {
     const page = await context.newPage();
-    for (const step of app.sign_in) await doStep(page, step);
+    for (const step of app.sign_in) await doStep(page, step, []);
     await page.waitForLoadState('load');
     await sleep(500);
     // What an app keeps in the tab only is not part of the storage state.
