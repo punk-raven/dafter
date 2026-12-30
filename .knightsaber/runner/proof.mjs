@@ -416,6 +416,8 @@ async function fillTab(page, tab) {
   await answered(page.evaluate((entries) => {
     for (const [key, value] of entries) sessionStorage.setItem(key, value);
   }, tab));
+  // From the app's own address, a page that differs only after the # would not load.
+  await page.goto('about:blank');
   await page.unroute('**/*');
 }
 
